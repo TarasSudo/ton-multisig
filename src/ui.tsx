@@ -66,28 +66,30 @@ export const Failure = ({text, retry}: {text: string; retry: () => void}) =>
 export const Marked = ({text, tail = 6}: {text: string; tail?: number}) =>
   <><b>{text.slice(0, 2)}</b>{text.slice(2, -tail)}<b>{text.slice(-tail)}</b></>;
 
-function Copy({text}: {text: string}) {
+/** The address itself is the copy button. */
+function CopyAddress({text, tail, class: cls = ''}: {text: string; tail?: number; class?: string}) {
   const [copied, setCopied] = useState(false);
   const copy = async () => {
     await copyText(text);
     setCopied(true);
     setTimeout(() => setCopied(false), 1500);
   };
-  return <button type="button" onClick={copy} aria-label={t(copied ? 'copied' : 'copy')} title={t(copied ? 'copied' : 'copy')}>
-    {copied ? <svg viewBox="0 0 24 24"><path d="M5 13l4 4L19 7" /></svg>
-      : <svg viewBox="0 0 24 24"><rect x="9" y="9" width="12" height="12" rx="2" /><path d="M5 15V5a2 2 0 0 1 2-2h10" /></svg>}
-  </button>;
+  return <button type="button" class={'copy ' + cls} onClick={copy} title={t(copied ? 'copied' : 'copy')}>
+    <span class="addr"><Marked text={text} tail={tail} /></span>
+    <span class="copied" role="status">{copied && t('copied')}</span></button>;
 }
 
-/** Top line of every multisig page: back, the address that opens the explorer, copy. */
+const Explorer = ({text}: {text: string}) =>
+  <a class="globe" href={'https://gram.org/address/' + text} target="_blank" rel="noopener noreferrer" aria-label={t('explorer')} title={t('explorer')}>
+    <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" /><path d="M3 12h18M12 3c5 5 5 13 0 18M12 3c-5 5-5 13 0 18" /></svg></a>;
+
+/** Top line of every multisig page: back, the address (a press copies it), the explorer. */
 export function AddressBar({address, back, label, wallet = false}: {address: Address; back: string; label: string; wallet?: boolean}) {
   const text = friendly(address, wallet);
   return <div class="bar">
     <a href={back} aria-label={label} title={label}><svg viewBox="0 0 24 24"><path d="M19 12H5M11 6l-6 6 6 6" /></svg></a>
-    <a class="bar-address" href={'https://gram.org/address/' + text} target="_blank" rel="noopener noreferrer" title={t('explorer')}>
-      <span class="addr"><Marked text={text} /></span>
-      <svg viewBox="0 0 24 24"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5" /></svg></a>
-    <Copy text={text} />
+    <CopyAddress text={text} class="bar-address" />
+    <Explorer text={text} />
   </div>;
 }
 
@@ -95,12 +97,8 @@ export function Addr({address, wallet = false, tools = true, plain = false, tail
   address: Address; wallet?: boolean; tools?: boolean; /** EQ form even if another one was typed */ plain?: boolean; tail?: number;
 }) {
   const text = plain ? address.toString() : friendly(address, wallet);
-  return <span class="addr"><Marked text={text} tail={tail} />{tools && <span class="addr-tools">
-    <Copy text={text} />
-    <a href={'https://gram.org/address/' + text} target="_blank" rel="noopener noreferrer" aria-label={t('explorer')} title={t('explorer')}>
-      <svg viewBox="0 0 24 24"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5" /></svg>
-    </a>
-  </span>}</span>;
+  return tools ? <span class="addr-line"><CopyAddress text={text} tail={tail} /><Explorer text={text} /></span>
+    : <span class="addr"><Marked text={text} tail={tail} /></span>;
 }
 
 export function Icon({src, name, square = false}: {src: string | null; name: string; square?: boolean}) {

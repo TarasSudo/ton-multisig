@@ -23,6 +23,9 @@ export const OP = {
 export const ORDER_VALUE = toNano('0.2');
 /** Sent with a new multisig. What is left after deployment stays on it for storage. */
 export const CREATE_VALUE = toNano('0.1');
+/** Goes only with the creation. Orders and signatures with any extra data are refused by the contract. */
+export const CREATE_COMMENT = 'tarassudo.github.io/ton-multisig';
+export const createBody = () => comment(CREATE_COMMENT);
 /** Sent with an approval. The change returns to the signer. */
 export const APPROVE_VALUE = toNano('0.1');
 /** Sent by the multisig with every token or NFT transfer. The change comes back. */
@@ -134,7 +137,9 @@ export function parseOrder(multisig: Address, address: Address, code: Cell, data
 
 // ---------- Building ----------
 
-const comment = (text: string) => beginCell().storeUint(0, 32).storeStringTail(text).endCell();
+function comment(text: string): Cell {
+  return beginCell().storeUint(0, 32).storeStringTail(text).endCell();
+}
 
 function message(to: Address, value: bigint, bounce: boolean, body: Cell | undefined, mode: number): Cell {
   const cell = beginCell().store(storeMessageRelaxed(internal({to, value, bounce, body}))).endCell();

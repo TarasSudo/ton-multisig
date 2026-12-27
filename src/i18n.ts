@@ -51,7 +51,7 @@ const words = {
   you: ['you', 'ви'],
   copy: ['Copy address', 'Копіювати адресу'],
   copied: ['Copied', 'Скопійовано'],
-  explorer: ['Open in explorer', 'Відкрити в оглядачі'],
+  explorer: ['Open on gram.org', 'Відкрити на gram.org'],
   back: ['Back', 'Назад'],
   retry: ['Try again', 'Спробувати ще'],
   updating: ['Updating…', 'Оновлюємо…'],

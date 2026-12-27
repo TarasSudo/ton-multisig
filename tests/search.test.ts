@@ -1,6 +1,6 @@
 import {Address, beginCell, storeStateInit, toNano} from '@ton/core';
 import {expect, test} from 'vitest';
-import {CREATE_VALUE, ORDER_VALUE, newOrderBody, packOrder, parseMultisig, tonAction, orderAddress} from '../src/multisig';
+import {createBody, CREATE_VALUE, ORDER_VALUE, newOrderBody, packOrder, parseMultisig, tonAction, orderAddress} from '../src/multisig';
 import {addressOf, difficulty, find, initOf, matches, newState, prepare} from '../src/search';
 import {setup} from './setup';
 
@@ -34,7 +34,7 @@ test('a found multisig is created with 0.1 TON and runs its first order', async 
   // Through the same StateInit cell that goes to the wallet.
   const init = initOf(state);
   expect(beginCell().store(storeStateInit(init)).endCell().hash().equals(address.hash)).toBe(true);
-  await a.send({to: address, value: CREATE_VALUE, init, bounce: true});
+  await a.send({to: address, value: CREATE_VALUE, init, bounce: true, body: createBody()});
   const made = await s.account(address);
   expect(parseMultisig(made.code!, made.data!)).toMatchObject({threshold: 2, nextSeqno: BigInt(seqno)});
   expect(made.balance).toBeGreaterThan(toNano('0.09'));

@@ -2,7 +2,7 @@ import {useEffect, useRef, useState} from 'preact/hooks';
 import type {Address} from '@ton/core';
 import {getAccounts, getMultisig} from './api';
 import {errorText, t, type Key} from './i18n';
-import {CREATE_VALUE, multisigData} from './multisig';
+import {CREATE_COMMENT, CREATE_VALUE, createBody, multisigData} from './multisig';
 import {untilTrue} from './review';
 import {read, remember, write} from './saved';
 import {gpuFinder} from './gpu';
@@ -150,7 +150,7 @@ export function Build({me, onDone}: {me: Address | null; onDone: (address: strin
     setError('');
     setStep('wallet');
     try {
-      await send(me, address, CREATE_VALUE, null, initOf(state));
+      await send(me, address, CREATE_VALUE, createBody(), initOf(state));
     } catch (e) {
       setError(errorText(e));
       return setStep('');
@@ -225,6 +225,7 @@ export function Build({me, onDone}: {me: Address | null; onDone: (address: strin
         <div><dt>{t('newThreshold')}</dt><dd>{threshold} {t('ofTotal', {n: rows.length})}</dd></div>
         <div><dt>{t('firstOrder')}</dt><dd>#{draft.seqno}</dd></div>
         <div><dt>{t('fromWallet')}</dt><dd><strong>{ton(CREATE_VALUE)} TON</strong><div class="dim small">{t('createCost')}</div></dd></div>
+        <div><dt>{t('commentLabel')}</dt><dd>{CREATE_COMMENT}</dd></div>
       </dl>
       {step === 'slow' && <Note kind="warn">{t('waitLong')}</Note>}
       {error && <Note kind="bad">{error}</Note>}
