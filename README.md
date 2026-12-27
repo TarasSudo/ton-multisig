@@ -8,6 +8,7 @@ It runs entirely in the browser. Keys and seed phrases never reach it, signing h
 - `src/build.tsx`, `src/search.ts`: creating a multisig and searching for an address ending (`src/gpu.ts` does it on the graphics card, workers are the fallback).
 - `src/create.tsx`, `src/review.tsx`, `src/order.tsx`: forms, the check before signing, order page.
 - `src/history.tsx`, `src/nft.tsx`, `src/switch.tsx`: the history of a multisig, the page of an NFT, the menu of multisigs.
+- `src/support.tsx`, `src/donate.ts`, `src/qr.ts`: donations. Only this page asks CoinGecko for prices.
 - `tests/`: the real multisig code in the TON emulator, with real NFT and token contracts copied from mainnet.
 
 ## Run

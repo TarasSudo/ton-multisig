@@ -37,6 +37,14 @@ export function canNote(): boolean {
   return !!feature && 'maxMessages' in feature && feature.maxMessages >= 2;
 }
 
+/** A donation to a person's wallet, so not bounceable. */
+export async function donate(from: Address, to: string, amount: bigint): Promise<void> {
+  await ui.sendTransaction({
+    validUntil: Math.floor(Date.now() / 1000) + 300, network: MAINNET, from: from.toRawString(),
+    messages: [{address: to, amount: amount.toString(), payload: beginCell().storeUint(0, 32).storeStringTail('Support for ton-multisig').endCell().toBoc().toString('base64')}],
+  });
+}
+
 /** Opens the wallet for confirmation. The keys never leave it. note: the multisig that gets the comment about this site. */
 export async function send(from: Address, to: Address, amount: bigint, body: Cell | null, init?: StateInit, note?: Address): Promise<void> {
   await ui.sendTransaction({

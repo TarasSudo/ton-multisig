@@ -136,7 +136,7 @@ export function OrderPage({multisig, seqno, me, waitingOrders, onChange}: {
       : index < 0 ? <Bubble key="connect" id={at + 'connect'}>{t('needSigner')}</Bubble>
       : step === 'network' ? <Note><div class="item"><div class="spin" style="margin:0" /><span>{t('waiting')}</span></div></Note>
       : <div class="card stack sign">
-        {blocked ? <Note kind="bad">{t('shortFinal', {n: ton(missing + 10_000_000n, 2)})}</Note> : last && <strong class="center">{t('lastSignature')}</strong>}
+        {blocked ? <Note kind="bad">{t('shortFinal', {n: ton(missing + 10_000_000n, 2)})}</Note> : last && <div class="final"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 2L4.5 13.5H11L10 22l8.5-11.5H12z" /></svg><strong>{t('lastSignature')}</strong></div>}
         {risky && <Check checked={checked} onChange={setChecked}>{t('confirmUnknown')}</Check>}
         {lacks.length > 0 && <Check checked={anyway} onChange={setAnyway}>{t('lackSign')}</Check>}
         {step === 'slow' && <Note kind="warn">{t('waitLong')}</Note>}

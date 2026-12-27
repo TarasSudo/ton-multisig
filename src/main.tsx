@@ -23,6 +23,7 @@ import {approve, isApproved, isRemoved, remember, remove, restore, savedList} fr
 import {Addr, AddressBar, Failure, Hint, Icon, Loading, Marked, NftCard, Note, Ring, TonIcon, Updating, useLoad} from './ui';
 import {formatUnits, ton} from './units';
 import {untilTrue} from './review';
+import {HEART, Support} from './support';
 import {SwitchBar} from './switch';
 import {connect, disconnect, onWallet, send, type Connected} from './wallet';
 
@@ -397,6 +398,7 @@ function MultisigPage({text, address, path, me}: {text: string; address: Address
 const Footer = () => <footer class="foot">
   <span>{t('footText')}</span>
   <nav>
+    <a href="#/support" class="heart"><svg viewBox="0 0 24 24" aria-hidden="true"><path d={HEART} /></svg>{t('footGive')}</a>
     <a href="https://github.com/TarasSudo/ton-multisig" target="_blank" rel="noopener noreferrer">
       <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8z" /></svg>
       {t('footCode')}</a>
@@ -417,8 +419,8 @@ function App() {
   const me = wallet && !wallet.testnet ? wallet.address : null;
   return <>
     <Header wallet={wallet} lang={lang} onLang={x => { setLang(x); change(x); }} />
-    <main>{route[0] === 'guide' || route[0] === 'create' ? <div class="split"><Pages now={route[0]} /><div class="stack">
-      {route[0] === 'guide' ? <><Guide /><CheckWallet /></> : <Build me={me} onDone={x => go(x)} />}</div></div> : checked ? <WalletPage key={checked.toRawString()} address={checked} /> : address ? <MultisigPage key={address.toRawString()} text={route[0]} address={address} path={route.slice(1)} me={me} />
+    <main>{route[0] === 'support' || route[0] === 'guide' || route[0] === 'create' ? <div class="split"><Pages now={route[0]} /><div class="stack">
+      {route[0] === 'support' ? <Support me={me} /> : route[0] === 'guide' ? <><Guide /><CheckWallet /></> : <Build me={me} onDone={x => go(x)} />}</div></div> : checked ? <WalletPage key={checked.toRawString()} address={checked} /> : address ? <MultisigPage key={address.toRawString()} text={route[0]} address={address} path={route.slice(1)} me={me} />
       : <div class="split"><Pages now="" /><div class="stack">{route[0] && <Note kind="bad">{t('e_address')}</Note>}<Home me={me} /></div></div>}</main>
     <Footer />
   </>;
