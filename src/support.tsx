@@ -8,10 +8,11 @@ import {qr} from './qr';
 import {CopyAddress, Note} from './ui';
 import {connect, donate} from './wallet';
 
+export const HEART = 'M12 20.5S3.5 15.6 3.5 9.3A4.6 4.6 0 0 1 12 6.8a4.6 4.6 0 0 1 8.5 2.5C20.5 15.6 12 20.5 12 20.5z';
 const line = (d: string) => <svg viewBox="0 0 24 24" aria-hidden="true"><path d={d} /></svg>;
 const tiers: {usd: number; name: Key; icon: ComponentChildren; mine?: boolean}[] = [
-  {usd: 3, name: 'giveTea', icon: line('M5 9h12v5a5 5 0 0 1-5 5h-2a5 5 0 0 1-5-5zM17 10h1.5a2.5 2.5 0 0 1 0 5H17M11 9V4h4v3h-4')},
-  {usd: 7, name: 'giveCoffee', mine: true, icon: line('M4 10h13v5a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5zM17 11h1.5a2.5 2.5 0 0 1 0 5H17M8 3c-1 1.5 1 2.5 0 4M12.5 3c-1 1.5 1 2.5 0 4')},
+  {usd: 3, name: 'giveSmall', icon: line(HEART)},
+  {usd: 7, name: 'giveHour', mine: true, icon: line('M12 3.5a8.5 8.5 0 1 0 0 17 8.5 8.5 0 0 0 0-17M12 7.5V12l3 2')},
   {usd: 25, name: 'giveEvening', icon: line('M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5zM16 4v4M14 6h4')},
 ];
 
@@ -89,4 +90,22 @@ export function Support({me}: {me: Address | null}) {
     </div>
   </>;
 }
-export const HEART = 'M12 20.5S3.5 15.6 3.5 9.3A4.6 4.6 0 0 1 12 6.8a4.6 4.6 0 0 1 8.5 2.5C20.5 15.6 12 20.5 12 20.5z';
+
+// ---------- After an order ran ----------
+
+const ASKED = 'multisig.thanked';
+const mine = new Set<string>();
+/** Remembers, until the page is closed, that this person has just taken part in the order. */
+export const tookPart = (order: Address) => void mine.add(order.toRawString());
+
+/** One quiet line at the moment the site was useful. Closed or followed once, it never comes back. */
+export function Thanks({order}: {order: Address}) {
+  const [open, setOpen] = useState(() => { try { return !localStorage.getItem(ASKED); } catch { return false; } });
+  const close = () => {
+    setOpen(false);
+    try { localStorage.setItem(ASKED, '1'); } catch { /* Storage is off */ }
+  };
+  return open && mine.has(order.toRawString()) ? <div class="after"><a href="#/support" onClick={close}>
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d={HEART} /></svg><span>{t('giveAfter')}</span></a>
+    <button class="close" onClick={close} aria-label={t('close')} title={t('close')}>×</button></div> : null;
+}

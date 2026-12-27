@@ -7,6 +7,7 @@ import {Actions, Lacking, lacking, lacksAll} from './items';
 import {approveBody, APPROVE_VALUE, NOTE_VALUE, orderAddress, readOrder, tonLeft, tonNeeded} from './multisig';
 import {addressesIn, untilTrue} from './review';
 import {Share} from './share';
+import {Thanks, tookPart} from './support';
 import {Addr, Bubble, Check, Failure, isRisky, Loading, More, Note, Ring, SignerWarnings, useLoad} from './ui';
 import {ton} from './units';
 import {canNote, send} from './wallet';
@@ -75,6 +76,8 @@ export function OrderPage({multisig, seqno, me, waitingOrders, onChange}: {
   const left = tonLeft(have, actions);
   const risky = actions.some(a => isRisky(a, multisig, names));
   const params = actions.find(a => a.kind === 'params');
+  // Signed earlier and watched until the last signature came.
+  if (pending && mine) tookPart(order.address);
   const lacks = pending && fresh ? lacking(actions, multisig, names) : [];
 
   const [before, after] = t('approveNote', {n: ton(NOTE_VALUE), link: '{link}'}).split('{link}');
@@ -90,6 +93,7 @@ export function OrderPage({multisig, seqno, me, waitingOrders, onChange}: {
     }
     setStep('network');
     const ok = await untilTrue(async () => !!(await getOrder(multisig, at))?.approvals[index]);
+    if (ok) tookPart(order.address);
     setStep(ok ? '' : 'slow');
     load.reload();
     onChange();
@@ -129,6 +133,7 @@ export function OrderPage({multisig, seqno, me, waitingOrders, onChange}: {
 
     <div class="stack">{lacks.length > 0 && <Lacking list={lacks} all={lacksAll(lacks, actions)} />}<div class="stack tight">
       <Actions actions={actions} multisig={state} names={names} pending={pending} tonLeft={left} /></div>
+    {status === 'done' && <Thanks order={order.address} />}
 
     {pending && index >= 0 && !mine && params?.kind === 'params' && <SignerWarnings threshold={params.threshold} signers={params.signers}
       me={me} orders={Math.max(0, waitingOrders - 1)} checked={checked} onCheck={setChecked} />}

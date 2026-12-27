@@ -6,6 +6,7 @@ import {Actions, Lacking, lacking, lacksAll} from './items';
 import {
   newOrderBody, NOTE_VALUE, orderAddress, ORDER_LIFETIME, ORDER_VALUE, packOrder, readOrder, roleOf, SITE_COMMENT, tonLeft, type Action,
 } from './multisig';
+import {tookPart} from './support';
 import {Check, isRisky, Loading, Note, SignerWarnings} from './ui';
 import {ton} from './units';
 import {canNote, send} from './wallet';
@@ -107,7 +108,7 @@ export function Review({multisig, cells, topUp, me, waitingOrders, onBack, onDon
     setStep('network');
     const at = orderAddress(multisig, seqno);
     const found = await untilTrue(async () => !!(await getOrder(multisig, at))?.body.equals(plan.order));
-    if (found) onDone(seqno);
+    if (found) { tookPart(at); onDone(seqno); }
     else setStep('slow');
   };
 
