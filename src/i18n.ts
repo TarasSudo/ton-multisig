@@ -27,7 +27,7 @@ const words = {
   pendingText: ['Your wallet is listed in these multisigs. Anyone can do that without asking you. Approve only the ones you know.', 'Ваш гаманець вписано в ці мультисиги. Це може зробити будь-хто без вашої згоди. Затверджуйте лише ті, які знаєте.'],
   noneApproved: ['You have not approved any multisig yet.', 'Ви ще не затвердили жодного мультисига.'],
   notApproved: ['You have not approved this multisig. If you do not know it, do not top it up or sign its orders.', 'Ви не затвердили цей мультисиг. Якщо він вам незнайомий, не поповнюйте його й не підписуйте заявок.'],
-  yourList: ['Your multisigs', 'Ваші мультисиги'],
+  yourList: ['Your multisig wallets', 'Ваші мультисиг-гаманці'],
   recent: ['Recently opened', 'Нещодавно відкриті'],
   noneFound: ['This wallet is not a signer of any multisig v2.', 'Цей гаманець не є підписантом жодного мультисига v2.'],
   connectHint: ['Connect a wallet to see the multisigs where you are a signer.', 'Підключіть гаманець, щоб побачити мультисиги, де ви підписант.'],
