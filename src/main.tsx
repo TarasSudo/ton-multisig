@@ -310,7 +310,7 @@ function MultisigPage({text, address, path, me}: {text: string; address: Address
       </ul>{!jettons.data && !jettons.error && <Loading />}</div>
       <div class="card stack"><h2>NFT</h2>{nfts.data ? nfts.data.length
         ? <div class="nfts">{nfts.data.map(x => <a class="nft" key={x.address.toRawString()} target="_blank" rel="noopener noreferrer"
-          href={'https://gram.org/address/' + friendly(x.address, false)}><NftCard nft={x} /></a>)}</div>
+          href={'https://tonscan.org/address/' + friendly(x.address, false)}><NftCard nft={x} /></a>)}</div>
         : <p class="dim">{t('noAssets')}</p> : !nfts.error && <Loading />}</div>
     </>}
 

@@ -80,7 +80,7 @@ function CopyAddress({text, tail, class: cls = ''}: {text: string; tail?: number
 }
 
 const Explorer = ({text}: {text: string}) =>
-  <a class="globe" href={'https://gram.org/address/' + text} target="_blank" rel="noopener noreferrer" aria-label={t('explorer')} title={t('explorer')}>
+  <a class="globe" href={'https://tonscan.org/address/' + text} target="_blank" rel="noopener noreferrer" aria-label={t('explorer')} title={t('explorer')}>
     <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" /><path d="M3 12h18M12 3c5 5 5 13 0 18M12 3c-5 5-5 13 0 18" /></svg></a>;
 
 /** Top line of every multisig page: back, the address (a press copies it), the explorer. */
