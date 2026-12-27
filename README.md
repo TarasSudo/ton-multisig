@@ -7,6 +7,7 @@ It runs entirely in the browser. Keys and seed phrases never reach it, signing h
 - `src/api.ts`: public data from toncenter.com, `.ton` domains.
 - `src/build.tsx`, `src/search.ts`: creating a multisig and searching for an address ending (`src/gpu.ts` does it on the graphics card, workers are the fallback).
 - `src/create.tsx`, `src/review.tsx`, `src/order.tsx`: forms, the check before signing, order page.
+- `src/history.tsx`, `src/nft.tsx`, `src/switch.tsx`: the history of a multisig, the page of an NFT, the menu of multisigs.
 - `tests/`: the real multisig code in the TON emulator, with real NFT and token contracts copied from mainnet.
 
 ## Run
@@ -30,7 +31,8 @@ cannot read it, so the demo manifest of the TON Connect project is used and the 
 
 ## What stays in the browser
 
-`localStorage` keeps the list of multisigs, the unfinished creation form, and copies of balances, orders, tokens and NFTs.
+`localStorage` keeps the list of multisigs, the unfinished creation form, names given to addresses,
+and copies of balances, orders, history, tokens and NFTs.
 Copies are only shown while the network is asked for news. Before signing everything is read again. Executed orders never
 change, so they are read once.
 
@@ -42,6 +44,8 @@ are both this wallet count. Other sites do not know about these comments.
 
 ## Rules the code relies on
 
+- Orders and signatures cannot carry a comment, the contract refuses them. The comment about this site goes to the multisig as a
+  separate message of 0.001 TON, if the wallet can send two messages at once. A new multisig carries it in the creation message.
 - The order number comes from the contract (`next_order_seqno`). A wrong number makes the contract return the order.
 - A new order carries 0.2 TON. What is left goes to the multisig before the order runs, so "Withdraw all" uses send mode 128
   (whole balance) as the last action.

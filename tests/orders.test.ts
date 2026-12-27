@@ -2,7 +2,7 @@ import {Address, beginCell, toNano, type Cell} from '@ton/core';
 import {expect, test} from 'vitest';
 import {
   jettonAction, multisigData, newOrderBody, nftAction, ORDER_VALUE, packOrder, paramsAction, parseMultisig, readOrder,
-  roleOf, tonAction, tonNeeded, MAX_ACTIONS, multisigCode,
+  roleOf, tonAction, tonLeft, tonNeeded, orderChange, MAX_ACTIONS, multisigCode, NOTE_VALUE, siteBody,
 } from '../src/multisig';
 import {mainnet, setup} from './setup';
 
@@ -230,4 +230,29 @@ test('reading an order: everything unusual is marked unknown', async () => {
   expect(() => paramsAction(3, [to], [])).toThrow();
   expect(() => paramsAction(1, [to, to], [])).toThrow();
   expect(() => parseMultisig(beginCell().endCell(), beginCell().endCell())).toThrow('notMultisig');
+});
+
+test('the site comment goes to the multisig as its own message and changes nothing', async () => {
+  const s = await setup();
+  const before = await s.current();
+  const result = await s.wallets[0].send({to: s.multisig, value: NOTE_VALUE, bounce: true, body: siteBody()});
+  const after = await s.current();
+  expect(result.transactions.some(x => x.outMessagesCount > 0 && x.inMessage?.info.dest?.toString() === s.multisig.toString())).toBe(false);
+  expect(after.nextSeqno).toBe(before.nextSeqno);
+  expect(after.balance).toBeGreaterThan(before.balance);
+});
+
+test.each([0, 1, 5, 20])('the shown sum of "all TON" with %i NFTs is close to what arrives, and nothing stays', async n => {
+  const s = await setup({address: owner('nft3'), balance: toNano('2')});
+  const to = new Address(0, Buffer.alloc(32, 9));
+  // NFT contracts that do not answer: what is sent to them is counted apart.
+  const actions = [...Array.from({length: n}, (_, i) => nftAction(new Address(0, Buffer.alloc(32, 40 + i)), to, to, 'hello')), tonAction(to, null, false, 'hello')];
+  const shown = tonLeft((await s.current()).balance + orderChange(actions.length), readOrder(packOrder(actions)));
+  const {id} = await s.create(s.wallets[0], actions);
+  const result = await s.approve(s.wallets[1], id);
+  const sent = result.transactions.flatMap(tx => [...tx.outMessages.values()]).find(m => m.info.type === 'internal' && m.info.dest.equals(to))!;
+  const got = (sent.info as any).value.coins as bigint;
+  console.log(n, 'shown', shown, 'got', got);
+  expect(got).toBeGreaterThanOrEqual(shown);
+  expect(got - shown).toBeLessThan(toNano('0.004') + BigInt(n) * toNano('0.0015'));
 });

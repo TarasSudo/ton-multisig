@@ -1,5 +1,6 @@
 import {Address, beginCell, storeStateInit, type Cell, type StateInit} from '@ton/core';
 import {TonConnectUI, THEME} from '@tonconnect/ui';
+import {NOTE_VALUE, siteBody} from './multisig';
 
 const MAINNET = '-239';
 // The wallet app downloads the manifest itself, so a phone cannot read it from this computer.
@@ -30,8 +31,14 @@ export function onWallet(listener: (wallet: Connected | null) => void) {
 export const connect = () => ui.openModal();
 export const disconnect = () => ui.disconnect();
 
-/** Opens the wallet for confirmation. The keys never leave it. */
-export async function send(from: Address, to: Address, amount: bigint, body: Cell | null, init?: StateInit): Promise<void> {
+/** Some wallets, mostly hardware ones, take one message at a time. They sign without the comment. */
+export function canNote(): boolean {
+  const feature = ui.wallet?.device.features.find(x => typeof x === 'object' && x.name === 'SendTransaction');
+  return !!feature && 'maxMessages' in feature && feature.maxMessages >= 2;
+}
+
+/** Opens the wallet for confirmation. The keys never leave it. note: the multisig that gets the comment about this site. */
+export async function send(from: Address, to: Address, amount: bigint, body: Cell | null, init?: StateInit, note?: Address): Promise<void> {
   await ui.sendTransaction({
     validUntil: Math.floor(Date.now() / 1000) + 300,
     network: MAINNET,
@@ -42,6 +49,8 @@ export async function send(from: Address, to: Address, amount: bigint, body: Cel
       amount: amount.toString(),
       ...(body && {payload: body.toBoc().toString('base64')}),
       ...(init && {stateInit: beginCell().store(storeStateInit(init)).endCell().toBoc().toString('base64')}),
-    }],
+    }, ...(note && canNote() ? [{
+      address: note.toString({bounceable: true}), amount: NOTE_VALUE.toString(), payload: siteBody().toBoc().toString('base64'),
+    }] : [])],
   });
 }

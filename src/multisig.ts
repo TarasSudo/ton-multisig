@@ -11,6 +11,8 @@ export const orderCode = Cell.fromBase64(ORDER_CODE);
 
 export const OP = {
   newOrder: 0xf718510f,
+  /** From the multisig to a new order. */
+  init: 0x9c73fba2,
   execute: 0x75097f5d,
   approve: 0xa762230f,
   sendMessage: 0xf1381e5b,
@@ -23,9 +25,13 @@ export const OP = {
 export const ORDER_VALUE = toNano('0.2');
 /** Sent with a new multisig. What is left after deployment stays on it for storage. */
 export const CREATE_VALUE = toNano('0.1');
-/** Goes only with the creation. Orders and signatures with any extra data are refused by the contract. */
-export const CREATE_COMMENT = 'tarassudo.github.io/ton-multisig';
-export const createBody = () => comment(CREATE_COMMENT);
+/**
+ * The creation carries it itself. Orders and signatures with any extra data are refused by the contract,
+ * so with them it goes to the multisig as a separate message of NOTE_VALUE.
+ */
+export const SITE_COMMENT = 'Powered by tarassudo.github.io/ton-multisig';
+export const NOTE_VALUE = toNano('0.001');
+export const siteBody = () => comment(SITE_COMMENT);
 /** Sent with an approval. The change returns to the signer. */
 export const APPROVE_VALUE = toNano('0.1');
 /** Sent by the multisig with every token or NFT transfer. The change comes back. */
@@ -293,6 +299,15 @@ export function readOrder(order: Cell): Action[] {
   const dict = Dictionary.loadDirect(Dictionary.Keys.Uint(8), Dictionary.Values.Cell(), order);
   return dict.keys().sort((a, b) => a - b).map(key => readAction(dict.get(key)!));
 }
+
+/** What "all TON" will really send, for showing. Closer to the truth than tonNeeded, which keeps a reserve. */
+export function tonLeft(have: bigint, actions: Action[]): bigint {
+  const spent = actions.reduce((sum, a) => a.kind === 'params' ? sum
+    : sum + 700_000n + (a.kind === 'jetton' || a.kind === 'nft' ? a.gas : a.amount ?? 0n), 600_000n);
+  return have > spent ? have - spent : 0n;
+}
+/** The part of ORDER_VALUE that comes to the multisig together with the command to run, so "all TON" takes it too. */
+export const orderChange = (actions: number) => ORDER_VALUE - 2_000_000n - 900_000n * BigInt(actions);
 
 /** TON the multisig must hold when the order runs, with fees. If it has less, the whole order fails. */
 export function tonNeeded(actions: Action[]): bigint {

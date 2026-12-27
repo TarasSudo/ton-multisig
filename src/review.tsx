@@ -2,12 +2,13 @@ import {useEffect, useState} from 'preact/hooks';
 import type {Address, Cell} from '@ton/core';
 import {describe, getEstimate, getMultisig, getOrder, type Multisig, type Names} from './api';
 import {errorText, t} from './i18n';
+import {Actions, Lacking, lacking, lacksAll} from './items';
 import {
-  newOrderBody, orderAddress, ORDER_LIFETIME, ORDER_VALUE, packOrder, readOrder, roleOf, tonNeeded, type Action,
+  newOrderBody, NOTE_VALUE, orderAddress, ORDER_LIFETIME, ORDER_VALUE, packOrder, readOrder, roleOf, SITE_COMMENT, tonLeft, type Action,
 } from './multisig';
-import {ActionView, Check, isRisky, Loading, Note, SignerWarnings} from './ui';
+import {Check, isRisky, Loading, Note, SignerWarnings} from './ui';
 import {ton} from './units';
-import {send} from './wallet';
+import {canNote, send} from './wallet';
 
 export const addressesIn = (actions: Action[]) => [
   actions.flatMap(a => a.kind === 'jetton' ? [a.wallet] : []),
@@ -47,6 +48,7 @@ export function Review({multisig, cells, topUp, me, waitingOrders, onBack, onDon
   const [notice, setNotice] = useState('');
   const [step, setStep] = useState<'check' | 'wallet' | 'network' | 'slow'>('check');
   const [checked, setChecked] = useState(false);
+  const [anyway, setAnyway] = useState(false);
 
   const prepare = async (fresh?: Multisig): Promise<Plan> => {
     const state = fresh ?? await getMultisig(multisig);
@@ -79,9 +81,9 @@ export function Review({multisig, cells, topUp, me, waitingOrders, onBack, onDon
 
   const risky = actions.some(a => isRisky(a, multisig, names));
   const params = actions.find(a => a.kind === 'params');
+  const lacks = lacking(actions, multisig, names);
   const takesAll = actions.some(a => a.kind === 'ton' && a.amount === null);
-  const others = tonNeeded(actions);
-  const tonLeft = state.balance + value - estimate - others;
+  const left = tonLeft(state.balance + value - estimate, actions);
   const more = state.threshold - (role.signer ? 1 : 0);
 
   const sign = async () => {
@@ -97,7 +99,7 @@ export function Review({multisig, cells, topUp, me, waitingOrders, onBack, onDon
         setNotice(t('changed'));
         return setStep('check');
       }
-      await send(me, multisig, value, newOrderBody(plan.order, seqno, role, plan.expiresAt));
+      await send(me, multisig, value, newOrderBody(plan.order, seqno, role, plan.expiresAt), undefined, multisig);
     } catch (e) {
       setError(errorText(e));
       return setStep('check');
@@ -112,20 +114,23 @@ export function Review({multisig, cells, topUp, me, waitingOrders, onBack, onDon
   return <div class="stack">
     <div><h2>{t('reviewTitle')}</h2><p class="dim small">{t('reviewText')}</p></div>
     {notice && <Note kind="warn">{notice}</Note>}
-    {actions.map((a, i) => <ActionView key={i} alone={actions.length === 1} action={a} multisig={state} names={names} pending tonLeft={tonLeft > 0n ? tonLeft : 0n} />)}
+    {lacks.length > 0 && <Lacking list={lacks} all={lacksAll(lacks, actions)} />}
+    <Actions actions={actions} multisig={state} names={names} pending open tonLeft={left} />
     <div class="card"><dl>
       <div><dt>{t('order')}</dt><dd class="addr">#{seqno.toString()}</dd></div>
       <div><dt>{t('fromWallet')}</dt><dd><strong>{ton(value)} TON</strong>
         <div class="dim small">{t(takesAll ? 'fromWalletAll' : 'fromWalletText', {n: ton(value - estimate, 3)})}</div></dd></div>
       <div><dt>{t('signaturesAfter')}</dt><dd>{more <= 0 ? t('runsNow') : t(role.signer ? 'firstOfMany' : 'proposerSign', {n: more})}</dd></div>
+      {canNote() && <div><dt>{t('commentLabel')}</dt><dd>{SITE_COMMENT}<div class="dim small">{t('noteText', {n: ton(NOTE_VALUE)})}</div></dd></div>}
     </dl></div>
     {params?.kind === 'params' && <SignerWarnings threshold={params.threshold} signers={params.signers} me={me}
       orders={waitingOrders} checked={checked} onCheck={setChecked} />}
     {risky && <Check checked={checked} onChange={setChecked}>{t('confirmUnknown')}</Check>}
+    {lacks.length > 0 && <Check checked={anyway} onChange={setAnyway}>{t('lackSign')}</Check>}
     {error && <Note kind="bad">{error}</Note>}
     <div class="actions">
       <button onClick={onBack} disabled={step === 'wallet'}>{t('edit')}</button>
-      <button class="primary" onClick={sign} disabled={step === 'wallet' || ((risky || !!params) && !checked)}>
+      <button class="primary" onClick={sign} disabled={step === 'wallet' || ((risky || !!params) && !checked) || (lacks.length > 0 && !anyway)}>
         {t(step === 'wallet' ? 'confirmInWallet' : 'signInWallet')}</button>
     </div>
   </div>;

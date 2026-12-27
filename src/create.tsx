@@ -1,9 +1,9 @@
-import {useMemo, useState} from 'preact/hooks';
+import {useEffect, useMemo, useState} from 'preact/hooks';
 import type {Address, Cell} from '@ton/core';
-import {getJettons, getNfts, savedJettons, savedNfts, type Jetton, type Multisig, type Nft} from './api';
+import {getJettons, getNfts, newActions, paidBefore, readHistory, savedActions, savedJettons, savedNfts, type Jetton, type Known, type Multisig, type Nft} from './api';
 import {t} from './i18n';
 import {
-  jettonAction, MAX_ACTIONS, nftAction, ORDER_VALUE, packOrder, paramsAction, readOrder, tonAction, tonNeeded,
+  jettonAction, MAX_ACTIONS, nftAction, ORDER_VALUE, packOrder, paramsAction, readOrder, tonAction, tonLeft, tonNeeded, orderChange,
 } from './multisig';
 import {Review} from './review';
 import {Addr, AddressField, Check, Failure, Icon, jettonAmount, Loading, NftCard, Note, TonIcon, useLoad, type Loaded, type Target} from './ui';
@@ -43,19 +43,24 @@ function NftPicker({nfts, chosen, onChange, limit}: {
   </NftCard></label>)}</div>;
 }
 
-export function NewOrder(props: FormProps & {kind: Kind; onKind: (kind: Kind) => void}) {
+export function NewOrder(props: FormProps & {kind: Kind; onKind: (kind: Kind) => void; /** NFT chosen on its own page */ item?: string}) {
   const {multisig, kind} = props;
   const jettons = useLoad(force => getJettons(multisig.address, force), [multisig.address.toRawString()], 0, () => savedJettons(multisig.address));
   const nfts = useLoad(force => getNfts(multisig.address, force), [multisig.address.toRawString()], 0, () => savedNfts(multisig.address));
+  const [paid, setPaid] = useState(() => savedActions(multisig.address));
+  // Only a help for the recipient field, so a failure stays silent.
+  useEffect(() => { void newActions(multisig.address).then(setPaid, () => {}); }, [multisig.address.toRawString()]);
+  const known = useMemo(() => paid ? paidBefore(readHistory(multisig.address, paid)).filter(x => !x.address.equals(multisig.address)) : [], [paid]);
   return <div class="stack">
     <div class="tabs" role="tablist" aria-label={t('what')}>{kinds.map(x =>
-      <button key={x} role="tab" aria-selected={x === kind} onClick={() => props.onKind(x)}>
+      <button key={x} class={x === 'all' ? 'sweep' : ''} role="tab" aria-selected={x === kind} onClick={() => props.onKind(x)}>
+        {x === 'all' && <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V4M7.5 8.5L12 4l4.5 4.5M4 14v5h16v-5" /></svg>}
         {x === 'ton' ? 'TON' : x === 'nft' ? 'NFT' : t(x === 'jetton' ? 'tokens' : 'all')}</button>)}</div>
-    <Form key={kind} {...props} jettons={jettons} nfts={nfts} />
+    <Form key={kind} {...props} jettons={jettons} nfts={nfts} known={known} />
   </div>;
 }
 
-function Form({kind, jettons, nfts, ...props}: FormProps & {kind: Kind; jettons: Loaded<Jetton[]>; nfts: Loaded<Nft[]>}) {
+function Form({kind, jettons, nfts, item, known, ...props}: FormProps & {known: Known[]; item?: string; kind: Kind; jettons: Loaded<Jetton[]>; nfts: Loaded<Nft[]>}) {
   const {multisig} = props;
   const review = useReview(props);
   const [target, setTarget] = useState<Target | null>(null);
@@ -63,7 +68,7 @@ function Form({kind, jettons, nfts, ...props}: FormProps & {kind: Kind; jettons:
   const [max, setMax] = useState(false);
   const [comment, setComment] = useState('');
   const [token, setToken] = useState('');
-  const [picked, setPicked] = useState<Set<string> | null>(null);
+  const [picked, setPicked] = useState<Set<string> | null>(() => kind === 'nft' && item ? new Set([item]) : null);
   const [withTon, setWithTon] = useState<boolean | null>(null);
   const [extra, setExtra] = useState(false);
   const [tried, setTried] = useState(false);
@@ -114,6 +119,17 @@ function Form({kind, jettons, nfts, ...props}: FormProps & {kind: Kind; jettons:
   // Rounded up to 0.01 TON.
   const short = missing > 0n ? (missing / 10_000_000n + 1n) * 10_000_000n : 0n;
 
+  // The same sum before the recipient is known: his address does not change it.
+  const me = multisig.address;
+  const count = kind === 'all' ? chosen.size + 1 : 1;
+  const all = (kind === 'ton' && max) || (kind === 'all' && sendTon);
+  const back = orderChange(count);
+  const total = tonLeft(multisig.balance + back, readOrder(packOrder([
+    ...kind === 'all' ? assets.filter(x => chosen.has(id(x))).map(x => 'wallet' in x ? jettonAction(x.wallet, x.balance, me, me) : nftAction(x.address, me, me)) : [],
+    tonAction(me, null, false)])));
+  const sweep = all && <span class="sweep-sum"><span>{t('sweepNow', {n: ton(multisig.balance, 4)})}</span><span>{t('sweepBack', {n: ton(back, 3)})}</span>
+    {props.waitingOrders > 0 && <span class="warn">{t('sweepOther', {n: props.waitingOrders})}</span>}</span>;
+
   const submit = (e: Event) => {
     e.preventDefault();
     setTried(true);
@@ -130,9 +146,10 @@ function Form({kind, jettons, nfts, ...props}: FormProps & {kind: Kind; jettons:
       {kind === 'ton' && <span class="dim small">{t('available')}: {ton(multisig.balance, 4)} TON</span>}</div>
     <div class="join">
       <input type="text" inputmode="decimal" aria-labelledby="amount" placeholder="0" autocomplete="off" disabled={max}
-        value={max ? (kind === 'ton' ? t('allTon') : jetton ? jettonAmount(jetton) : '') : amount} onInput={e => setAmount(e.currentTarget.value)} />
+        value={max ? (kind === 'ton' ? `${t('allTon')} ≈ ${ton(total, 3)}` : jetton ? jettonAmount(jetton) : '') : amount} onInput={e => setAmount(e.currentTarget.value)} />
       <button type="button" class={max ? 'primary' : ''} aria-pressed={max} onClick={() => setMax(!max)}>{t('max')}</button>
     </div>
+    {kind === 'ton' && sweep}
   </div>;
 
   return <>
@@ -157,7 +174,7 @@ function Form({kind, jettons, nfts, ...props}: FormProps & {kind: Kind; jettons:
       {kind === 'all' && <div class="stack">
         <span class="label" style="margin:0">{t('willSend')}</span>
         <label class="check" style="align-items:center"><input type="checkbox" style="margin:0" checked={sendTon} onChange={e => setWithTon(e.currentTarget.checked)} />
-          <TonIcon /><span class="grow"><strong>TON</strong><div class="dim small">{t('allTon')}</div></span></label>
+          <TonIcon /><span class="grow"><strong>TON</strong>{sweep}</span>{sendTon && <b class="sum">≈ {ton(total, 3)}</b>}</label>
         {jettons.data!.map(x => <label class="check" style="align-items:center" key={id(x)}>
           <input type="checkbox" style="margin:0" checked={chosen.has(id(x))} disabled={!chosen.has(id(x)) && chosen.size >= limit}
             onChange={() => setPicked(toggled(chosen, id(x)))} />
@@ -167,7 +184,7 @@ function Form({kind, jettons, nfts, ...props}: FormProps & {kind: Kind; jettons:
         {honest.length > limit && <Note kind="warn">{t('split', {n: limit})}</Note>}
       </div>}
 
-      <AddressField label={t('recipient')} onChange={setTarget} forbid={x => x.equals(multisig.address) ? 'e_self' : null} />
+      <AddressField label={t('recipient')} known={known} onChange={setTarget} forbid={x => x.equals(multisig.address) ? 'e_self' : null} />
       <label>{t('comment')}
         <input type="text" value={comment} maxLength={400} onInput={e => setComment(e.currentTarget.value)}
           style="margin-top:7px;font-weight:400" autocomplete="off" />
