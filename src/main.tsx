@@ -8,7 +8,7 @@ import type {ComponentChildren} from 'preact';
 import type {Address} from '@ton/core';
 import {friendly, parseAddress} from './address';
 import {
-  assetsChanged, findMultisigs, findCreated, getApprovals, RECENT, savedApprovals, savedFound, getBalances, getJettons, getMultisig, getNfts, getOrderList, savedJettons, savedMultisig, savedNfts, savedOrders, isDomain, resolveDomain, type Order, type Times,
+  assetsChanged, approvalKnown, findMultisigs, findCreated, getApprovals, RECENT, savedApprovals, savedFound, getBalances, getJettons, getMultisig, getNfts, getOrderList, savedJettons, savedMultisig, savedNfts, savedOrders, isDomain, resolveDomain, type Order, type Times,
 } from './api';
 import {EditSigners, NewOrder, type Kind} from './create';
 import {APPROVAL_VALUE, approvalBody} from './approvals';
@@ -19,7 +19,7 @@ import {NftPage} from './nft';
 import {date, getLang, errorText, setLang, t, timeAgo, type Key, type Lang} from './i18n';
 import {readOrder, roleOf} from './multisig';
 import {Badge, OrderPage, shortId, statusOf} from './order';
-import {approve, hiddenList, isApproved, remember, remove, restore, savedList} from './saved';
+import {approve, isApproved, isRemoved, remember, remove, restore, savedList} from './saved';
 import {Addr, AddressBar, Failure, Hint, Icon, Loading, Marked, NftCard, Note, Ring, TonIcon, Updating, useLoad} from './ui';
 import {formatUnits, ton} from './units';
 import {untilTrue} from './review';
@@ -143,11 +143,13 @@ function Home({me}: {me: Address | null}) {
   const [value, setValue] = useState('');
   const [error, setError] = useState(false);
   const [, redraw] = useState(0);
+  const [checked, setChecked] = useState(false);
   const mine = useLoad(async force => me ? findMultisigs(me, force ? 0 : RECENT) : [], [me?.toRawString()], 0, () => me && savedFound(me));
   const network = useLoad(async () => me ? getApprovals(me, RECENT) : null, [me?.toRawString()]);
   useEffect(() => {
     let alive = true;
-    if (me && mine.data) void findCreated(me, mine.data.map(x => x.address), () => { if (alive) redraw(n => n + 1); });
+    setChecked(false);
+    if (me && mine.data) void findCreated(me, mine.data.map(x => x.address), () => { if (alive) redraw(n => n + 1); }).then(() => { if (alive) setChecked(true); });
     return () => { alive = false; };
   }, [me?.toRawString(), mine.data]);
   const records = me ? savedApprovals(me) : {};
@@ -162,12 +164,11 @@ function Home({me}: {me: Address | null}) {
     setError(!address);
     if (address) go(friendly(address, false));
   };
-  const saved = savedList(), hidden = hiddenList();
+  const saved = savedList();
   const found = mine.data ?? [];
   const isSaved = (at: Address) => saved.some(x => parseAddress(x.address)!.equals(at));
-  const removed = found.filter(x => !isSaved(x.address) && hidden.has(x.address.toRawString()));
-  const list = [...saved.map(x => ({address: x.address, at: parseAddress(x.address)!, made: x.made})),
-    ...found.filter(x => !isSaved(x.address) && !removed.includes(x)).map(x => ({address: x.address.toString(), at: x.address, made: false}))];
+  const every = [...saved.map(x => ({address: x.address, at: parseAddress(x.address)!, made: x.made})),
+    ...found.filter(x => !isSaved(x.address)).map(x => ({address: x.address.toString(), at: x.address, made: false}))];
   /** A copy kept in the browser answers at once, the network answers for the rest. */
   const roleAt = (at: Address): Key | null => {
     if (!me) return null;
@@ -175,8 +176,12 @@ function Home({me}: {me: Address | null}) {
     const signer = role ? role.signer : other?.signer;
     return signer === undefined ? null : signer ? 'signerBadge' : 'proposerBadge';
   };
+  const removed = every.filter(x => me && roleAt(x.at) && isRemoved(x.at, me, records)), list = every.filter(x => !removed.includes(x));
   const linked = list.filter(x => roleAt(x.at));
-  const yours = linked.filter(x => isApproved(x.at, records)), pending = linked.filter(x => !isApproved(x.at, records)), others = list.filter(x => !roleAt(x.at));
+  const yours = linked.filter(x => isApproved(x.at, records)), rest = linked.filter(x => !isApproved(x.at, records)), others = list.filter(x => !roleAt(x.at));
+  // Until the records arrive nobody knows whether these are approved, so they are not called "not approved".
+  const unknown = (at: Address) => !!me && !approvalKnown(me, at) && (!network.data || !checked);
+  const asked = rest.filter(x => unknown(x.at)), pending = rest.filter(x => !unknown(x.at));
   const about = (at: Address) => {
     const known = savedMultisig(at);
     const n = known ? {n: known.threshold, m: known.signers.length} : null;
@@ -193,23 +198,26 @@ function Home({me}: {me: Address | null}) {
         <span class="chips dim small">{about(x.at)}{roleAt(x.at) === 'proposerBadge' && <span class="badge">{t('proposerBadge')}</span>}
           {gone && <span class="badge bad">{t('removedBadge')}</span>}
           {x.made && <span class="badge good">{t('made')}</span>}</span></span></a>
-    {gone && <span class="record"><button onClick={() => { restore(x.at); redraw(n => n + 1); }}>{t('restore')}</button></span>}
+    {me && gone && (records[x.at.toRawString()] === false
+      // Removed in the network: only a new record brings it back everywhere.
+      ? <Record me={me} address={x.at} approved label="restore" onDone={() => { approve(x.address, me); redraw(n => n + 1); }} />
+      : <span class="record"><button onClick={() => { restore(x.at, me); redraw(n => n + 1); }}>{t('restore')}</button></span>)}
     {me && !gone && roleAt(x.at) && (ask || (network.data && !records[x.at.toRawString()])) && <Record me={me} address={x.at} approved
-      label={ask ? 'approveList' : 'recordList'} onDone={() => { approve(x.address); redraw(n => n + 1); }} />}
+      label={ask ? 'approveList' : 'recordList'} onDone={() => { approve(x.address, me); redraw(n => n + 1); }} />}
     {!gone && <button class="close" aria-label={t('removeSaved')} title={t('removeHint')} onClick={() => {
       const key = x.at.toRawString();
       if (!ask && records[key]) return setAsking(asking === key ? '' : key);
-      remove(x.at);
+      remove(x.at, me);
       redraw(n => n + 1);
     }}>×</button>}
     {me && asking === x.at.toRawString() && <div class="where"><Note><div class="stack tight"><span>{t('removeWhere')}</span><div class="actions">
-      <button class="small" onClick={() => { remove(x.at); setAsking(''); }}>{t('removeHere')}</button>
-      <Record me={me} address={x.at} approved={false} label="removeEverywhere" onDone={() => { remove(x.at); setAsking(''); }} />
+      <button class="small" onClick={() => { remove(x.at, me); setAsking(''); }}>{t('removeHere')}</button>
+      <Record me={me} address={x.at} approved={false} label="removeEverywhere" onDone={() => { remove(x.at, me); setAsking(''); }} />
     </div></div></Note></div>}</li>)}</ul>;
   return <div class="stack">
     {!me && <div class="intro"><Ring done={2} total={3} size={132}><b>2/3</b></Ring>
       <div class="stack tight"><h1>{t('homeTitle')}</h1><p class="dim">{t('homeText')}</p></div></div>}
-    <div class="card stack"><div class="row"><h2>{t('yourList')}</h2><span class="tools"><Updating when={!!me && mine.loading && linked.length > 0} />
+    <div class="card stack"><div class="row"><h2>{t('yourList')}</h2><span class="tools"><Updating when={!!me && linked.length > 0 && (mine.loading || (asked.length > 0 && !network.error))} />
       <button class="find" aria-expanded={finding} aria-label={t('openByAddress')} title={t('openByAddress')} onClick={() => setFinding(!finding)}>
         <svg viewBox="0 0 24 24"><path d={finding ? 'M6 6l12 12M18 6L6 18' : 'M10.5 4a6.5 6.5 0 1 1 0 13 6.5 6.5 0 0 1 0-13M15.3 15.3L20 20'} /></svg></button></span></div>
       {finding && <form onSubmit={open} onKeyDown={e => { if (e.key === 'Escape') setFinding(false); }}>
@@ -219,16 +227,18 @@ function Home({me}: {me: Address | null}) {
         {error && <span class="bad small">{t('e_address')}</span>}
       </form>}
       {rows(yours)}
+      {me && network.error && asked.length > 0 && <Failure text={network.error} retry={network.reload} />}
+      {me && !mine.loading && asked.length > 0 && !yours.length && !network.error && <Loading />}
       {me && mine.loading && !linked.length && <Loading />}
       {me && mine.error && <Failure text={mine.error} retry={mine.reload} />}
-      {me && !mine.loading && !mine.error && !yours.length && <><p class="dim">{t(linked.length || removed.length ? 'noneApproved' : 'noneFound')}</p>
+      {me && !mine.loading && !mine.error && !yours.length && !asked.length && <><p class="dim">{t(linked.length || removed.length ? 'noneApproved' : 'noneFound')}</p>
         <button class="primary" onClick={() => go('create')}>{t('createTitle')}</button></>}
       {!me && <><p class="dim">{t('connectHint')}</p><button class="primary" onClick={connect}>{t('connect')}</button></>}
     </div>
     {pending.length + removed.length > 0 && <details class="card fold"><summary>{t('pendingList')}<span class="badge">{pending.length}</span></summary>
       <div class="stack"><Hint id="pending"><p>{t('pendingText')}</p>{pending.length > 0 && <p>{t('approveCostNote')}</p>}</Hint>{rows(pending, true)}
         {removed.length > 0 && <button class="plain small" aria-expanded={showRemoved} onClick={() => setShowRemoved(!showRemoved)}>{t(showRemoved ? 'hideRemoved' : 'unhide')} ({removed.length})</button>}
-        {showRemoved && rows(removed.map(x => ({address: x.address.toString(), at: x.address, made: false})), false, true)}</div></details>}
+        {showRemoved && rows(removed, false, true)}</div></details>}
     {others.length > 0 && <details class="card fold" open={!me}><summary>{t('openedList')}<span class="badge">{others.length}</span></summary>{rows(others)}</details>}
   </div>;
 }
@@ -273,7 +283,7 @@ function MultisigPage({text, address, path, me}: {text: string; address: Address
   const assetsOpen = !path[0] || path[0] === 'assets';
   const jettons = useLoad(async force => assetsOpen ? getJettons(address, force) : null, [raw, assetsOpen], 0, () => savedJettons(address));
   const nfts = useLoad(async force => assetsOpen ? getNfts(address, force) : null, [raw, assetsOpen], 0, () => savedNfts(address));
-  useEffect(() => { if (ready && !hiddenList().has(raw)) remember(text); }, [ready, raw]);
+  useEffect(() => { if (ready) remember(text); }, [ready, raw]);
 
   const multisig = state.data;
   const page = path[0] ?? 'assets';
@@ -340,7 +350,7 @@ function MultisigPage({text, address, path, me}: {text: string; address: Address
   return <div class="stack"><SwitchBar me={me} asking={approvals.loading} address={address} back="#/" label={t('toList')} />
     {me && role && !approvals.loading && !isApproved(address, savedApprovals(me)) && <Later id={raw}><span>{t('notApproved')}</span>
       <span class="small">{t('approveCostNote')}</span>
-      <Record me={me} address={address} approved label="approveList" onDone={() => { approve(text); redraw(n => n + 1); }} /></Later>}
+      <Record me={me} address={address} approved label="approveList" onDone={() => { approve(text, me); redraw(n => n + 1); }} /></Later>}
     <div class="split">
     {hero}
     <div class="stack">

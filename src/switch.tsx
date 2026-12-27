@@ -7,7 +7,7 @@ import {RECENT, approvalKnown, findCreated, findMultisigs, savedApprovals, saved
 import {copyText} from './clipboard';
 import {t} from './i18n';
 import {roleOf} from './multisig';
-import {hiddenList, isApproved, savedList} from './saved';
+import {isApproved, isRemoved, savedList} from './saved';
 import {AddressBar, Marked, Ring, useMenu} from './ui';
 import {ton} from './units';
 
@@ -78,7 +78,7 @@ export function SwitchBar({address, back, label, me, asking}: {
   }, [open, me?.toRawString()]);
 
   const rows = () => {
-    const records = me ? savedApprovals(me) : {}, created = me ? savedCreated(me) : {}, hidden = hiddenList();
+    const records = me ? savedApprovals(me) : {}, created = me ? savedCreated(me) : {};
     const saved = savedList(), list = saved.map(x => ({text: x.address, at: parseAddress(x.address)!}));
     const add = (at: Address) => { if (!list.some(x => x.at.equals(at))) list.push({text: at.toString(), at}); };
     for (const x of found ?? []) add(x.address);
@@ -87,8 +87,7 @@ export function SwitchBar({address, back, label, me, asking}: {
       const known = savedMultisig(x.at), other = found?.find(y => y.address.equals(x.at));
       const linked = !!me && (known ? !!roleOf(known, me) : !!other);
       // Anybody can list this wallet as a signer, so the ones that were not approved must look different.
-      const key = x.at.toRawString();
-      const state: State = !linked ? 'seen' : hidden.has(key) || records[key] === false ? 'gone' : isApproved(x.at, records) ? 'good' : (asking || !checked) && !approvalKnown(me!, x.at) ? 'wait' : 'warn';
+      const state: State = !linked ? 'seen' : isRemoved(x.at, me!, records) ? 'gone' : isApproved(x.at, records) ? 'good' : (asking || !checked) && !approvalKnown(me!, x.at) ? 'wait' : 'warn';
       const made = state === 'good' && (created[x.at.toRawString()] || saved.some(y => y.made && y.address === x.text));
       // The one on the screen, then created by this wallet, approved, not approved, removed, only viewed.
       const place = x.at.equals(address) ? 0 : made ? 1 : 2 + order.indexOf(state);

@@ -200,7 +200,6 @@ export function AddressField({label, onChange, forbid, initial = '', onText, kno
 }) {
   const [value, setValue] = useState(initial);
   const {open, setOpen, box} = useMenu<HTMLDivElement>();
-  const [picked, setPicked] = useState('');
   const wanted = value.trim().toLowerCase();
   const offers = known.map(x => ({...x, text: friendly(x.address, true), name: nameOf(x.address)}))
     .filter(x => x.text !== value.trim() && (x.text.toLowerCase().includes(wanted) || x.name.toLowerCase().includes(wanted)));
@@ -241,15 +240,16 @@ export function AddressField({label, onChange, forbid, initial = '', onText, kno
         aria-invalid={!!state.error} autocomplete="off" autocapitalize="off" spellcheck={false} style="margin-top:7px;font-weight:400" />
     </label>
     {open && offers.length > 0 && <div class="offers"><div class="menu"><small class="dim">{t('paidBefore')}</small>
-      {offers.map(x => <button type="button" key={x.text} onClick={() => { setValue(x.text); setPicked(x.text); setOpen(false); onText?.(x.text); }}>
+      {offers.map(x => <button type="button" key={x.text} onClick={() => { setValue(x.text); setOpen(false); onText?.(x.text); }}>
         <span class="grow">{x.name && <strong class="nick">{x.name}</strong>}<span class="addr"><Marked text={x.text} /></span>
           {x.comment && <small class="dim cut">{t('withComment', {text: plain(x.comment)})}</small>}</span>
         <small class="dim when">{x.count > 1 && <b>{x.count}×</b>}<span>{timeAgo(x.time)}</span></small></button>)}</div></div>}
     <div class="small" aria-live="polite">
       {state.error && <span class="bad">{t(state.error)}</span>}
       {state.busy && <span class="dim">{t(state.domain ? 'resolving' : 'loading')}</span>}
-      {state.target && (state.domain || picked === value || !state.target.active) && <div class="stack tight">
-        {(state.domain || picked === value) && <Addr address={state.target.address} wallet />}
+      {state.target && (state.domain || nameOf(state.target.address) || !state.target.active) && <div class="stack tight">
+        {/* A typed address is already in the field, only what it adds is shown. */}
+        {state.domain ? <Addr address={state.target.address} wallet /> : nameOf(state.target.address) && <strong class="nick">{nameOf(state.target.address)}</strong>}
         {!state.target.active && <span class="warn">{t('inactive')}</span>}
       </div>}
     </div>
