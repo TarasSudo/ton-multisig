@@ -448,10 +448,10 @@ a.button:not(.primary){background:var(--raised);color:var(--text)}
 .nets .others{padding:6px 10px 6px 16px;gap:4px;color:var(--dim)}
 .others svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 @media(max-width:520px){.nets .others{padding:5px 4px 5px 10px;gap:2px;justify-content:center;white-space:nowrap}}
-.give{max-width:460px}
 .hand{display:grid;justify-items:center;gap:12px;padding-top:12px;text-align:center}
 .others svg{flex:none}
 .apps{display:grid;grid-template-columns:1fr 1fr}
 .apps>:first-child,.apps .primary{grid-column:1/-1}
 .apps .button:nth-child(3):last-child{grid-column:1/-1}
 .hand .addr{text-align:center}
+@media(min-width:700px){.hand{grid-template-columns:214px 1fr;gap:24px;align-items:center;justify-items:start;text-align:left}.hand .addr{text-align:left}}

@@ -87,8 +87,8 @@ export function Support({me, start}: {me: Address | null; start: string[]}) {
   const code = <><Code text={payLink(n, amount)} /><span class="tap">{t(copied ? 'copied' : opens ? 'giveTapOpen' : here && sum ? 'giveTapPay' : 'giveTapCopy')}</span></>;
 
   const hand = <div class="hand">{opens ? <a class="qr" href={opens} rel="noreferrer">{code}</a> : <button type="button" class="qr" disabled={step === 'wallet'} onClick={here && sum ? pay : copy}>{code}</button>}
-    {!here && <strong>{sum ? `${amount} ${n.coin}` : n.coin} · {n.name}</strong>}<CopyAddress text={n.address} />
-    {n.id === 'trx' && !here && <span class="dim small">{t('giveHandTron')}</span>}</div>;
+    <div class="stack tight">{!here && <strong>{sum ? `${amount} ${n.coin}` : n.coin} · {n.name}</strong>}<CopyAddress text={n.address} />
+    {n.id === 'trx' && !here && <span class="dim small">{t('giveHandTron')}</span>}</div></div>;
 
   if (step === 'done') return <div class="card stack center thanks"><svg viewBox="0 0 24 24" aria-hidden="true"><path d={HEART} /></svg>
     <h1>{t('giveThanks')}</h1><p class="dim">{t('giveThanksText')}</p><button onClick={() => setStep('')}>{t('back')}</button></div>;
