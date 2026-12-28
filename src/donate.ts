@@ -1,4 +1,5 @@
 // Where donations go and how each network is asked for a transfer. Nothing is sent without a confirmation in the wallet.
+import {lastBlock, to58, transfer} from './solana';
 import {parseUnits} from './units';
 
 const EVM = '0x8E58B353c91dC25c83A7Bb9bCd448776b37048be';
@@ -54,9 +55,24 @@ export function payLink(n: Network, amount: string): string {
   return n.address;
 }
 
+/** Numbers of the networks in Trust Wallet */
+const TRUST: Record<string, number> = {sol: 501, trx: 195, bsc: 20000714, eth: 60, arb: 10042221, base: 8453, pol: 966, avax: 10009000};
+/** Wallets on a phone. A page can't learn which of them are installed, so the person picks. Some take the sum from the link,
+ *  Phantom and TronLink open this page inside themselves, where the button pays right away. */
+export function apps(n: Network, amount: string, here: string): {name: string; href: string}[] {
+  const sum = units(n, amount);
+  if (!sum) return [];
+  const trust = {name: 'Trust Wallet', href: `https://link.trustwallet.com/send?asset=c${TRUST[n.id]}&address=${n.address}&amount=${amount.trim().replace(',', '.')}`};
+  const other = {name: '', href: payLink(n, amount)}, site = here.replace(/#.*/, '');
+  if (n.chain) return [{name: 'MetaMask', href: `https://link.metamask.io/send/${n.address}@${n.chain}?value=${sum}`}, trust, other];
+  if (n.id === 'sol') return [{name: 'Phantom', href: `https://phantom.com/ul/browse/${encodeURIComponent(here)}?ref=${encodeURIComponent(site)}`}, trust, other];
+  if (n.id === 'trx') return [{name: 'TronLink', href: 'tronlinkoutside://pull.activity?param=' + encodeURIComponent(JSON.stringify({url: here, action: 'open', protocol: 'tronlink', version: '1.0'}))}, trust];
+  return [{name: 'Tonkeeper', href: `https://app.tonkeeper.com/transfer/${n.address}?amount=${sum}`}, other];
+}
+
 const page = () => window as any;
 /** A wallet in this browser that can show the transfer right away. */
-export const hasWallet = (n: Network): boolean => n.chain ? !!page().ethereum?.request : n.id === 'trx' ? !!page().tronLink?.request : false;
+export const hasWallet = (n: Network): boolean => n.id === 'sol' ? !!page().phantom?.solana?.request : n.chain ? !!page().ethereum?.request : n.id === 'trx' ? !!page().tronLink?.request : false;
 
 const failed = (e: any): never => {
   if (e?.code === 4001 || /reject|declin|denied|cancel/i.test(String(e?.message ?? e))) throw Error('rejected');
@@ -67,6 +83,7 @@ export async function payHere(n: Network, sum: bigint): Promise<void> {
   try {
     if (n.chain) await payEvm(n, sum);
     else if (n.id === 'trx') await payTron(n, sum);
+    else await paySolana(n, sum);
   } catch (e) { failed(e); }
 }
 
@@ -96,4 +113,12 @@ async function payTron(n: Network, sum: bigint) {
   const signed = await web.trx.sign(await web.transactionBuilder.sendTrx(n.address, Number(sum), from));
   const result = await web.trx.sendRawTransaction(signed);
   if (!result?.result) throw Error('other');
+}
+
+async function paySolana(n: Network, sum: bigint) {
+  const wallet = page().phantom.solana;
+  const from = String((await wallet.connect())?.publicKey ?? wallet.publicKey);
+  if (from === n.address) throw Error('author');
+  const message = to58(transfer(from, n.address, sum, await lastBlock()));
+  await wallet.request({method: 'signAndSendTransaction', params: {message}});
 }

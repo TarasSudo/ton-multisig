@@ -420,7 +420,7 @@ function App() {
   return <>
     <Header wallet={wallet} lang={lang} onLang={x => { setLang(x); change(x); }} />
     <main>{route[0] === 'support' || route[0] === 'guide' || route[0] === 'create' ? <div class="split"><Pages now={route[0]} /><div class="stack">
-      {route[0] === 'support' ? <Support me={me} /> : route[0] === 'guide' ? <><Guide /><CheckWallet /></> : <Build me={me} onDone={x => go(x)} />}</div></div> : checked ? <WalletPage key={checked.toRawString()} address={checked} /> : address ? <MultisigPage key={address.toRawString()} text={route[0]} address={address} path={route.slice(1)} me={me} />
+      {route[0] === 'support' ? <Support me={me} start={route.slice(1)} /> : route[0] === 'guide' ? <><Guide /><CheckWallet /></> : <Build me={me} onDone={x => go(x)} />}</div></div> : checked ? <WalletPage key={checked.toRawString()} address={checked} /> : address ? <MultisigPage key={address.toRawString()} text={route[0]} address={address} path={route.slice(1)} me={me} />
       : <div class="split"><Pages now="" /><div class="stack">{route[0] && <Note kind="bad">{t('e_address')}</Note>}<Home me={me} /></div></div>}</main>
     <Footer />
   </>;

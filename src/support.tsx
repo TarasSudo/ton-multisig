@@ -2,7 +2,8 @@
 import type {ComponentChildren} from 'preact';
 import {useEffect, useMemo, useState} from 'preact/hooks';
 import type {Address} from '@ton/core';
-import {coins, getPrices, hasWallet, NETWORKS, payHere, payLink, units, type Network, type Prices} from './donate';
+import {copyText} from './clipboard';
+import {apps, coins, getPrices, hasWallet, NETWORKS, payHere, payLink, units, type Network, type Prices} from './donate';
 import {errorText, t, type Key} from './i18n';
 import {qr} from './qr';
 import {CopyAddress, Note} from './ui';
@@ -11,9 +12,9 @@ import {connect, donate} from './wallet';
 export const HEART = 'M12 20.5S3.5 15.6 3.5 9.3A4.6 4.6 0 0 1 12 6.8a4.6 4.6 0 0 1 8.5 2.5C20.5 15.6 12 20.5 12 20.5z';
 const line = (d: string) => <svg viewBox="0 0 24 24" aria-hidden="true"><path d={d} /></svg>;
 const tiers: {usd: number; name: Key; icon: ComponentChildren; mine?: boolean}[] = [
-  {usd: 3, name: 'giveSmall', icon: line(HEART)},
-  {usd: 7, name: 'giveHour', mine: true, icon: line('M12 3.5a8.5 8.5 0 1 0 0 17 8.5 8.5 0 0 0 0-17M12 7.5V12l3 2')},
-  {usd: 25, name: 'giveEvening', icon: line('M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5zM16 4v4M14 6h4')},
+  {usd: 3, name: 'giveCoffee', icon: line('M4 10h13v5a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5zM17 11h1.5a2.5 2.5 0 0 1 0 5H17M8 3c-1 1.5 1 2.5 0 4M12.5 3c-1 1.5 1 2.5 0 4')},
+  {usd: 5, name: 'givePizza', mine: true, icon: line('M3.5 8c5-4 12-4 17 0L12 21zM5.2 10.6c4-3 9.6-3 13.6 0M10 13h.01M13.5 12.5h.01M12 16.5h.01')},
+  {usd: 12, name: 'giveServer', icon: line('M4 5h16v6H4zM4 13h16v6H4zM7.5 8h.01M7.5 16h.01M11 8h5M11 16h5')},
 ];
 
 const logos: Record<string, [string, ComponentChildren]> = {
@@ -37,15 +38,25 @@ function Code({text}: {text: string}) {
 
 const phone = () => /Android|iPhone|iPad/i.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && /Mac/.test(navigator.platform));
 
-export function Support({me}: {me: Address | null}) {
+/** `start` is the network and the sum in dollars: a wallet that opens this page inside itself continues from the same place. */
+export function Support({me, start}: {me: Address | null; start: string[]}) {
+  const given = Number(start[1]) > 0 ? Number(start[1]) : 5, tier = tiers.some(x => x.usd === given);
   const [prices, setPrices] = useState<Prices | null>(null);
   const [failed, setFailed] = useState(false);
-  const [usd, setUsd] = useState<number | null>(7);
-  const [own, setOwn] = useState('');
-  const [id, setId] = useState('ton');
+  const [usd, setUsd] = useState<number | null>(tier ? given : null);
+  const [own, setOwn] = useState(tier ? '' : String(given));
+  const [id, setId] = useState(NETWORKS.some(x => x.id === start[0]) ? start[0] : 'ton');
+  const [list, setList] = useState(false);
+  const [copied, setCopied] = useState(false);
+  const [, look] = useState(0);
   const [step, setStep] = useState<'' | 'connect' | 'wallet' | 'done'>('');
   const [error, setError] = useState('');
-  useEffect(() => { getPrices().then(setPrices, () => setFailed(true)); }, []);
+  useEffect(() => {
+    getPrices().then(setPrices, () => setFailed(true));
+    // Browsers inside wallets add the wallet a moment after the page.
+    const timers = [400, 1500, 3000].map(x => setTimeout(() => look(x), x));
+    return () => timers.forEach(clearTimeout);
+  }, []);
   const n: Network = NETWORKS.find(x => x.id === id)!, price = prices?.[n.price];
   // Without a price only a sum in coins is honest.
   const inCoins = !price && (failed || !!prices);
@@ -68,7 +79,16 @@ export function Support({me}: {me: Address | null}) {
   };
   // The wallet was connected for this payment, so it goes on without another press.
   useEffect(() => { if (step === 'connect' && me) void pay(); }, [me?.toRawString()]);
-  const change = (act: () => void) => { act(); setError(''); setStep(''); };
+  const change = (act: () => void) => { act(); setError(''); setStep(''); setCopied(false); };
+  const mobile = phone(), wallets = mobile && !here ? apps(n, amount, location.href.replace(/#.*/, '') + `#/support/${id}/${dollars}`) : [];
+  // A press on the code does the best thing possible here: pays, opens a wallet or copies the address.
+  const opens = mobile && !here ? (n.id === 'trx' ? wallets[0]?.href : sum ? payLink(n, amount) : undefined) : undefined;
+  const copy = () => copyText(n.address).then(() => setCopied(true), () => {});
+  const code = <><Code text={payLink(n, amount)} /><span class="tap">{t(copied ? 'copied' : opens ? 'giveTapOpen' : here && sum ? 'giveTapPay' : 'giveTapCopy')}</span></>;
+
+  const hand = <div class="hand">{opens ? <a class="qr" href={opens} rel="noreferrer">{code}</a> : <button type="button" class="qr" disabled={step === 'wallet'} onClick={here && sum ? pay : copy}>{code}</button>}
+    {!here && <strong>{sum ? `${amount} ${n.coin}` : n.coin} · {n.name}</strong>}<CopyAddress text={n.address} />
+    {n.id === 'trx' && !here && <span class="dim small">{t('giveHandTron')}</span>}</div>;
 
   if (step === 'done') return <div class="card stack center thanks"><svg viewBox="0 0 24 24" aria-hidden="true"><path d={HEART} /></svg>
     <h1>{t('giveThanks')}</h1><p class="dim">{t('giveThanksText')}</p><button onClick={() => setStep('')}>{t('back')}</button></div>;
@@ -78,15 +98,14 @@ export function Support({me}: {me: Address | null}) {
       {!inCoins && <div class="tiers" role="group" aria-label={t('amount')}>{tiers.map(x => <button type="button" key={x.usd} aria-pressed={usd === x.usd} onClick={() => change(() => { setUsd(x.usd); setOwn(''); })}>
         {x.mine && <span class="badge mine">{t('giveMine')}</span>}{x.icon}<span>{t(x.name)}</span><b>${x.usd}</b></button>)}</div>}
       <label class="own"><span class="silent">{t('giveOwn')}</span><input type="text" inputmode="decimal" autocomplete="off" placeholder={inCoins ? t('giveOwnCoin', {coin: n.coin}) : t('giveOwn')} value={own}
-        onFocus={() => { if (own) setUsd(null); }} onInput={e => { const x = e.currentTarget.value; change(() => { setOwn(x); setUsd(x.trim() ? null : 7); }); }} /><span aria-hidden="true">{inCoins ? n.coin : '$'}</span></label>
-      <div class="nets" role="group" aria-label={t('giveNetwork')}>{NETWORKS.map(x => <button type="button" key={x.id} aria-pressed={x.id === id} onClick={() => change(() => setId(x.id))}><Logo id={x.id} />{x.name}</button>)}</div>
+        onFocus={() => { if (own) setUsd(null); }} onInput={e => { const x = e.currentTarget.value; change(() => { setOwn(x); setUsd(x.trim() ? null : 5); }); }} /><span aria-hidden="true">{inCoins ? n.coin : '$'}</span></label>
+      <div class="nets" role="group" aria-label={t('giveNetwork')}>{NETWORKS.filter(x => list || x.id === 'ton' || x.id === id).map(x => <button type="button" key={x.id} aria-pressed={x.id === id} onClick={() => change(() => { setId(x.id); setList(false); })}><Logo id={x.id} />{x.name}</button>)}
+        {!list && <button type="button" class="others" aria-expanded={false} onClick={() => setList(true)}>{t('giveOthers')}<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6" /></svg></button>}</div>
       {error && <Note kind="bad">{error}</Note>}
       {here ? <button class="primary" disabled={!sum || step === 'wallet'} onClick={pay}>{t(step === 'wallet' ? 'confirmInWallet' : 'giveSend', {n: amount || '…', coin: n.coin})}</button>
-        : phone() && n.id !== 'trx' && <a class={'button primary' + (sum ? '' : ' off')} aria-disabled={!sum} href={sum ? payLink(n, amount) : undefined}>{t('giveSend', {n: amount || '…', coin: n.coin})}</a>}
-      <details class="more by-hand" key={id} open={!here && (!phone() || n.id === 'trx')}><summary>{t('giveByHand')}<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6" /></svg></summary>
-        <div class="hand"><Code text={payLink(n, amount)} /><div class="stack tight">
-          <strong>{amount && sum ? `${amount} ${n.coin}` : n.coin} · {n.name}</strong><CopyAddress text={n.address} />
-          <span class="dim small">{t(n.id === 'trx' ? 'giveHandTron' : 'giveHand', {coin: n.coin, net: n.name})}</span></div></div></details>
+        : !!wallets.length && <div class="stack tight apps"><span class="dim small">{t('giveVia', {n: amount, coin: n.coin})}</span>
+          {wallets.map((x, i) => <a key={x.href} class={'button' + (i ? '' : ' primary')} href={x.href} rel="noreferrer">{x.name || t('giveOther')}</a>)}</div>}
+      {here || mobile ? <details class="more by-hand" key={id}><summary>{t('giveByHand')}<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6" /></svg></summary>{hand}</details> : hand}
     </div>
   </>;
 }
